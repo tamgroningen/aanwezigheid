@@ -560,6 +560,17 @@ function renderInstellingen() {
         <div id="nietgekomen-uitslag"></div>
     </div>`;
 
+    // --- archief ---
+    html += `<div class="card sync">
+        <h2>Trainingsrondes afsluiten</h2>
+        <p>Een afgesloten ronde wordt vastgelegd met alle aanwezigheid erin, en blijft hier
+        opvraagbaar. Daarna beginnen de vinkjes leeg voor de nieuwe ronde. Dit gebeurt ook vanzelf
+        zodra je hierboven een andere trainingsronde toepast.</p>
+        <button class="btn-sm" id="archief-btn">Archief tonen</button>
+        <button class="btn-sm btn-muted" id="afsluit-btn">Ronde nu afsluiten</button>
+        <div id="archief-uitslag"></div>
+    </div>`;
+
     // --- uitleg ---
     const stuk = (titel, inhoud) => `<details class="inst"><summary>${titel}</summary>${inhoud}</details>`;
 
@@ -709,7 +720,64 @@ function bindInstellingen() {
     document.getElementById('sync-btn')?.addEventListener('click', () => syncDraaien(false));
     document.getElementById('nietgekomen-btn')?.addEventListener('click', nietGekomenTonen);
     document.getElementById('mail-aan')?.addEventListener('change', mailAanZetten);
+    document.getElementById('archief-btn')?.addEventListener('click', archiefTonen);
+    document.getElementById('afsluit-btn')?.addEventListener('click', rondeAfsluiten);
 }
+
+/** De lijst met afgesloten rondes. */
+async function archiefTonen() {
+    const uit = document.getElementById('archief-uitslag');
+    if (!uit) return;
+    uit.innerHTML = '<p class="sync-bezig">Bezig...</p>';
+    const r = await apiPost('/admin/archief', {});
+    if (r.error) { uit.innerHTML = `<p class="sync-let-op">${esc(r.error)}</p>`; return; }
+    if (!r.rondes.length) {
+        uit.innerHTML = '<p class="sync-gelijk">Nog geen afgesloten rondes.</p>';
+        return;
+    }
+    let h = '<ul class="archief-lijst">';
+    for (const a of r.rondes) {
+        const naam = `${a.seizoen?.naam || ''} ${a.ronde?.naam || a.id}`.trim();
+        h += `<li><a href="#archief/${encodeURIComponent(a.id)}">${esc(naam)}</a>
+            <span class="archief-bij">${a.groepen} groepen, vastgelegd ${esc(tijdstip(a.gearchiveerd))}</span></li>`;
+    }
+    uit.innerHTML = h + '</ul>';
+}
+
+/**
+ * De lopende ronde afsluiten. Twee stappen, net als bij de indeling ophalen:
+ * eerst vastleggen zonder iets weg te gooien, dan pas leegmaken. De vinkjes
+ * weggooien is vanuit de app niet terug te draaien.
+ */
+async function rondeAfsluiten() {
+    const uit = document.getElementById('archief-uitslag');
+    const src = ADMIN_DATA || DATA;
+    const ronde = (src.genkgo || {}).ronde;
+    if (!uit) return;
+
+    uit.innerHTML = '<p class="sync-bezig">Bezig met vastleggen...</p>';
+    const r = await apiPost('/admin/archiveer', { wissen: false, reden: 'handmatig afgesloten' });
+    if (r.error) { uit.innerHTML = `<p class="sync-let-op">${esc(r.error)}</p>`; return; }
+
+    uit.innerHTML = `<p class="sync-gelijk">${r.groepen} groepen van
+        ${esc(ronde?.naam || 'deze ronde')} staan nu in het archief, onder
+        <a href="#archief/${encodeURIComponent(r.id)}">${esc(r.id)}</a>.
+        De vinkjes staan er nog gewoon.</p>
+        <p class="sync-let-op">Wil je de ronde echt afsluiten, kijk dan eerst of het archief klopt.
+        Daarna kun je de vinkjes leegmaken zodat de nieuwe ronde schoon begint. Dat is vanuit de
+        app niet terug te draaien.</p>
+        <button class="btn-sm" id="afsluit-wis">Vinkjes leegmaken</button>`;
+
+    document.getElementById('afsluit-wis')?.addEventListener('click', async () => {
+        uit.innerHTML = '<p class="sync-bezig">Bezig...</p>';
+        const w = await apiPost('/admin/archiveer', { wissen: true, reden: 'handmatig afgesloten' });
+        if (w.error) { uit.innerHTML = `<p class="sync-let-op">${esc(w.error)}</p>`; return; }
+        await fetchData();
+        uit.innerHTML = `<p class="sync-gelijk">Ronde afgesloten en leeggemaakt. Terug te vinden
+            onder <a href="#archief/${encodeURIComponent(w.id)}">${esc(w.id)}</a>.</p>`;
+    });
+}
+
 
 /** De automatische afwezigheidsmail aan of uit. */
 async function mailAanZetten(e) {
@@ -797,6 +865,109 @@ async function nietGekomenTonen() {
  * Eindoverzicht, bedoeld om af te drukken of als pdf te bewaren.
  * Per trainer (met zijn groepen eronder) of per speler (alfabetisch).
  */
+/**
+ * Een afgesloten ronde uit het archief.
+ *
+ * Het archief rekent niet mee met de huidige afmeldingen uit Genkgo: die gaan
+ * over de lopende ronde. Wie zich toen had afgemeld staat in het archief zelf,
+ * per groep per dag.
+ */
+const ARCHIEF = {};
+
+function archiefStats(groep) {
+    const dagen = (groep.dates || []).filter(d => !(groep.cancelled || []).includes(d)
+        && ((groep.attendance || {})[d] !== undefined || (groep.totalPresent || {})[d] !== undefined));
+    return (groep.players || []).map(player => {
+        const sinds = (groep.playerSince || {})[player];
+        const eigen = dagen.filter(d => !sinds || d >= sinds);
+        let count = 0, excusedCount = 0;
+        for (const d of eigen) {
+            if (((groep.attendance || {})[d] || []).includes(player)) count++;
+            else if (((groep.afgemeld || {})[d] || []).includes(player)) excusedCount++;
+        }
+        const effectiveSessions = eigen.length - excusedCount;
+        const pct = effectiveSessions > 0 ? Math.round((count / effectiveSessions) * 100) : 0;
+        return { player, count, totalSessions: eigen.length, excusedCount, effectiveSessions, pct };
+    });
+}
+
+async function toonArchief(id, modus) {
+    const app = document.getElementById('app');
+    if (!ARCHIEF[id]) {
+        app.innerHTML = '<p>Archief laden...</p>';
+        const r = await apiPost('/admin/archief', { id });
+        if (r.error) { app.innerHTML = `<p class="sync-let-op">${esc(r.error)}</p>`; return; }
+        ARCHIEF[id] = r;
+    }
+    app.innerHTML = renderArchief(ARCHIEF[id], modus);
+}
+
+function renderArchief(a, modus) {
+    const perSpeler = modus === 'speler';
+    const naam = `${a.seizoen?.naam || ''} ${a.ronde?.naam || a.id}`.trim();
+    const basis = `#archief/${encodeURIComponent(a.id)}`;
+
+    let html = `<a href="#instellingen" class="back-link">&larr; Terug</a>
+        <div class="eind-kop">
+            <div>
+                <h1>Archief &mdash; ${esc(naam)}</h1>
+                <p class="lead">Afgesloten ronde, vastgelegd ${esc(tijdstip(a.gearchiveerd))}.
+                Deze cijfers veranderen niet meer.</p>
+            </div>
+            <div class="eind-knoppen">
+                <a href="${basis}" class="btn-sm${perSpeler ? ' btn-muted' : ''}">Per trainer</a>
+                <a href="${basis}/speler" class="btn-sm${perSpeler ? '' : ' btn-muted'}">Per speler</a>
+                <button class="btn-sm" onclick="window.print()">Afdrukken</button>
+            </div>
+        </div>`;
+
+    if (perSpeler) {
+        const regels = [];
+        for (const t of a.trainers) {
+            for (const g of t.groups) {
+                for (const ps of archiefStats(g)) regels.push({ ...ps, groep: g.name, trainer: t.name });
+            }
+        }
+        regels.sort((x, y) => x.player.localeCompare(y.player, 'nl'));
+        html += `<div class="table-wrap"><table class="data">
+            <thead><tr><th>Speler</th><th>Groep</th><th>Trainer</th>
+                <th class="num">Aanwezig</th><th class="num">Afgemeld</th>
+                <th class="num">Meegeteld</th><th class="num">%</th></tr></thead><tbody>`;
+        for (const r of regels) {
+            html += `<tr><td>${esc(r.player)}</td><td>${esc(r.groep)}</td><td>${esc(r.trainer)}</td>
+                <td class="num">${r.count}</td>
+                <td class="num${r.excusedCount ? '' : ' leeg'}">${r.excusedCount || '-'}</td>
+                <td class="num">${r.effectiveSessions}</td>
+                ${pctCel(r)}</tr>`;
+        }
+        html += '</tbody></table></div>';
+        return html;
+    }
+
+    for (const t of a.trainers) {
+        html += `<h2 class="inst-kop">${esc(t.name)}</h2>`;
+        for (const g of t.groups) {
+            const st = archiefStats(g);
+            const dagen = (g.dates || []).filter(d => !(g.cancelled || []).includes(d)
+                && ((g.attendance || {})[d] !== undefined || (g.totalPresent || {})[d] !== undefined));
+            html += `<h3 class="archief-groep">${esc(g.name)}
+                <span class="archief-bij">${dagen.length} ingevulde trainingen</span></h3>
+                <div class="table-wrap"><table class="data">
+                <thead><tr><th>Speler</th><th class="num">Aanwezig</th><th class="num">Afgemeld</th>
+                    <th class="num">Meegeteld</th><th class="num">%</th></tr></thead><tbody>`;
+            for (const r of st) {
+                html += `<tr><td>${esc(r.player)}</td>
+                    <td class="num">${r.count}</td>
+                    <td class="num${r.excusedCount ? '' : ' leeg'}">${r.excusedCount || '-'}</td>
+                    <td class="num">${r.effectiveSessions}</td>
+                    ${pctCel(r)}</tr>`;
+            }
+            html += '</tbody></table></div>';
+        }
+    }
+    return html;
+}
+
 function renderEind(modus) {
     const src = ADMIN_DATA || DATA;
     const perSpeler = modus === 'speler';
@@ -1098,6 +1269,10 @@ async function navigate(hash) {
         if (!isAdmin()) { location.hash = ''; return; }
         app.innerHTML = renderInstellingen();
         bindInstellingen();
+    } else if (hash.startsWith('archief/')) {
+        if (!isAdmin()) { location.hash = ''; return; }
+        const deel = hash.split('/');
+        await toonArchief(decodeURIComponent(deel[1]), deel[2] || 'trainer');
     } else if (hash === 'eind' || hash.startsWith('eind/')) {
         if (!isAdmin()) { location.hash = ''; return; }
         app.innerHTML = renderEind(hash.split('/')[1] || 'trainer');

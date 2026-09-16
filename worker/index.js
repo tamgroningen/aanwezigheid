@@ -227,6 +227,86 @@ function nietGekomen(data, perGroep) {
  * Wie gemaild is blijft in `gemaild` staan, zodat niemand twee keer hetzelfde
  * bericht krijgt als de trainer er later nog eens in gaat.
  */
+/**
+ * Legt een afgesloten trainingsronde vast onder `archief:<id>`.
+ *
+ * Het archief staat op zichzelf: de afmeldingen worden erin bevroren, want
+ * `afmeldingen` in KV gaat straks over de nieuwe ronde en de oude planning is
+ * dan niet meer op te vragen. Zonder die bevriezing zou een archief zeggen dat
+ * niemand zich ooit had afgemeld.
+ *
+ * Alleen aanwezigheid gaat mee. Wie er gemaild is en welke boetes eruit
+ * kwamen bewaren we hier bewust niet.
+ */
+function bouwArchief(data, perGroep, reden) {
+  const g = data.genkgo || {};
+  const trainers = [];
+  for (const t of data.trainers) {
+    const groepen = [];
+    for (const gr of t.groups || []) {
+      const planning = perGroep[String(gr.genkgoId)] || {};
+      const dagen = Object.keys(planning).length
+        ? Object.keys(planning).sort() : (gr.dates || []).slice().sort();
+
+      // Per dag wie er afgemeld was, uit Genkgo plus wat de trainer zelf als
+      // geoorloofd had gezet.
+      const afgemeld = {};
+      for (const datum of dagen) {
+        const uitGenkgo = ((planning[datum] || {}).gekoppeld || []).filter(Boolean);
+        const handmatig = ((gr.excused || {})[datum]) || [];
+        const samen = [...new Set([...uitGenkgo, ...handmatig])];
+        if (samen.length) afgemeld[datum] = samen;
+      }
+
+      groepen.push({
+        name: gr.name, genkgoId: gr.genkgoId,
+        players: gr.players || [],
+        dates: dagen,
+        cancelled: gr.cancelled || [],
+        attendance: gr.attendance || {},
+        totalPresent: gr.totalPresent || {},
+        playerSince: gr.playerSince || {},
+        afgemeld,
+      });
+    }
+    if (groepen.length) trainers.push({ name: t.name, groups: groepen });
+  }
+  return {
+    id: archiefId(g),
+    seizoen: g.seizoen || null,
+    ronde: g.ronde || null,
+    gearchiveerd: new Date().toISOString(),
+    reden: reden || null,
+    trainers,
+  };
+}
+
+function archiefId(genkgo) {
+  const seizoen = (genkgo.seizoen && genkgo.seizoen.naam) || 'onbekend';
+  const ronde = (genkgo.ronde && genkgo.ronde.naam) || 'ronde';
+  return slugify(`${seizoen} ${ronde}`);
+}
+
+/** Archiveert en haalt daarna de vinkjes weg, zodat de nieuwe ronde schoon begint. */
+async function archiveerRonde(env, data, reden, wissen) {
+  const afm = JSON.parse(await env.AANWEZIGHEID.get('afmeldingen') || '{}');
+  const archief = bouwArchief(data, afm.perGroep || {}, reden);
+  await env.AANWEZIGHEID.put(`archief:${archief.id}`, JSON.stringify(archief));
+
+  if (wissen) {
+    for (const t of data.trainers) {
+      for (const gr of t.groups || []) {
+        gr.attendance = {};
+        gr.totalPresent = {};
+        gr.excused = {};
+        gr.cancelled = [];
+        gr.playerSince = {};
+      }
+    }
+  }
+  return archief;
+}
+
 async function werkNietGekomenBij(env, data, perGroep) {
   const opslag = JSON.parse(await env.AANWEZIGHEID.get('nietgekomen') || '{}');
   const vorige = new Set(opslag.vorige || []);
@@ -626,12 +706,30 @@ export default {
       }
 
       if (!body.apply) {
+        const nu = (data.genkgo || {}).ronde;
+        if (nu && nu.id !== keuze.ronde.id) {
+          plan.unshift({ soort: 'archiveren', van: nu.naam, naar: keuze.ronde.naam,
+            let_op: 'de lopende ronde wordt eerst vastgelegd in het archief en daarna leeggemaakt' });
+        }
         return json({ ok: true, toegepast: false, genkgo, groepen_in_genkgo: indeling.length, plan });
       }
 
       // ---- uitvoeren ----
       await env.AANWEZIGHEID.put(`backup:voor-sync-${new Date().toISOString().slice(0, 19)}`,
         JSON.stringify(data));
+
+      // Stap je naar een andere ronde over, dan wordt de lopende eerst
+      // vastgelegd en daarna leeggemaakt. Dit is de plek waar het anders stil
+      // misgaat: hieronder worden de bestaande groepen overschreven met de
+      // nieuwe indeling, en dan is het eindoverzicht van de afgesloten ronde
+      // niet meer op te vragen terwijl je dat nodig hebt voor de boetes.
+      const vorigeRonde = (data.genkgo || {}).ronde;
+      let gearchiveerd = null;
+      if (vorigeRonde && vorigeRonde.id !== keuze.ronde.id) {
+        const a = await archiveerRonde(env, data,
+          `automatisch bij de overstap naar ${keuze.ronde.naam}`, true);
+        gearchiveerd = { id: a.id, ronde: a.ronde, seizoen: a.seizoen };
+      }
 
       // Een trainer die we nog niet kennen maken we niet zomaar aan. Aan een
       // trainer hangt zijn inlogcode, en x_Trainer in Genkgo is vrije tekst:
@@ -733,7 +831,7 @@ export default {
       ctx.waitUntil(draaiAfmeldingen(env, { schrijf: true }).catch(() => {}));
 
       return json({ ok: true, toegepast: true, genkgo, groepen_in_genkgo: indeling.length,
-                    plan, overgeslagen, data });
+                    gearchiveerd, plan, overgeslagen, data });
     }
 
 
@@ -1009,6 +1107,64 @@ export default {
         afmeldingen: JSON.parse(await env.AANWEZIGHEID.get('afmeldingen') || '{}'),
         nietgekomen: JSON.parse(await env.AANWEZIGHEID.get('nietgekomen') || '{}'),
       });
+    }
+
+    // POST /admin/archiveer — een trainingsronde afsluiten
+    //
+    // Zonder `wissen` maak je alleen een kopie; met `wissen: true` gaan de
+    // vinkjes daarna weg zodat de volgende ronde schoon begint. Opnieuw
+    // archiveren onder dezelfde naam overschrijft de vorige kopie, dus je kunt
+    // veilig eerst zonder wissen kijken of het klopt.
+    if (request.method === 'POST' && path === '/admin/archiveer') {
+      const body = await request.json();
+      const data = await getData();
+      const auth = validateCode(data, body.code, env.ADMIN_PASSWORD);
+      if (!auth || auth.role !== 'admin') return json({ error: 'Geen toegang' }, 403);
+
+      await env.AANWEZIGHEID.put(`backup:voor-archief-${new Date().toISOString().slice(0, 19)}`,
+        JSON.stringify(data));
+      const archief = await archiveerRonde(env, data, body.reden || 'handmatig afgesloten', !!body.wissen);
+      if (body.wissen) await saveData(data);
+
+      return json({ ok: true, gewist: !!body.wissen, id: archief.id,
+                    seizoen: archief.seizoen, ronde: archief.ronde,
+                    trainers: archief.trainers.length,
+                    groepen: archief.trainers.reduce((n, t) => n + t.groups.length, 0) });
+    }
+
+    // POST /admin/archief — de lijst met afgesloten rondes, of er eentje ophalen
+    if (request.method === 'POST' && path === '/admin/archief') {
+      const body = await request.json();
+      const data = await getData();
+      const auth = validateCode(data, body.code, env.ADMIN_PASSWORD);
+      if (!auth || auth.role !== 'admin') return json({ error: 'Geen toegang' }, 403);
+
+      if (body.id) {
+        const raw = await env.AANWEZIGHEID.get(`archief:${body.id}`);
+        if (!raw) return json({ error: 'Onbekend archief' }, 404);
+        return new Response(raw, { headers: { 'Content-Type': 'application/json', ...corsHeaders } });
+      }
+
+      const lijst = [];
+      let cursor;
+      do {
+        const uit = await env.AANWEZIGHEID.list({ prefix: 'archief:', cursor });
+        for (const k of uit.keys) lijst.push(k.name.slice('archief:'.length));
+        cursor = uit.list_complete ? null : uit.cursor;
+      } while (cursor);
+
+      // De namen zeggen weinig zonder seizoen en datum, dus die halen we erbij.
+      const rondes = [];
+      for (const id of lijst) {
+        const raw = await env.AANWEZIGHEID.get(`archief:${id}`);
+        if (!raw) continue;
+        const a = JSON.parse(raw);
+        rondes.push({ id, seizoen: a.seizoen, ronde: a.ronde, gearchiveerd: a.gearchiveerd,
+                      reden: a.reden,
+                      groepen: (a.trainers || []).reduce((n, t) => n + t.groups.length, 0) });
+      }
+      rondes.sort((a, b) => String(b.gearchiveerd).localeCompare(String(a.gearchiveerd)));
+      return json({ ok: true, rondes });
     }
 
     // POST /admin/mail-aan — de automatische afwezigheidsmail aan of uit

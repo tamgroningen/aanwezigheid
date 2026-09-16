@@ -318,3 +318,10 @@ td.komt-nog { background: repeating-linear-gradient(
   color-mix(in srgb, var(--border) 45%, transparent) 4px,
   color-mix(in srgb, var(--border) 45%, transparent) 5px); }
 .ng-details { font-size: .8rem; color: var(--muted); line-height: 1.5; }
+
+/* Archief: afgesloten trainingsrondes. */
+.archief-lijst { list-style: none; padding: 0; margin: 10px 0 0; }
+.archief-lijst li { padding: 6px 0; border-bottom: 1px solid var(--border); }
+.archief-lijst li:last-child { border-bottom: 0; }
+.archief-bij { color: var(--muted); font-size: .82rem; font-weight: 400; margin-left: 8px; }
+.archief-groep { font-size: .95rem; margin: 18px 0 6px; }

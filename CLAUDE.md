@@ -109,6 +109,33 @@ Drie kopieën bij drie partijen, allemaal op zondag:
 De kopie in KV staat in dezelfde namespace als de live gegevens en is dus geen
 echte back-up. Behandel de andere twee als de echte.
 
+## Archief
+
+Een afgesloten trainingsronde gaat naar `archief:<seizoen>-<ronde>` in KV.
+Dat gebeurt op twee momenten:
+
+- **Automatisch** in `/admin/sync` zodra je naar een andere ronde overstapt.
+  Dit is de belangrijkste: de sync koppelt de nieuwe groepen aan de bestaande
+  en overschrijft ze, dus zonder archivering is het eindoverzicht van de
+  afgesloten ronde daarna niet meer op te vragen, terwijl je dat nodig hebt om
+  de boetes te innen.
+- **Handmatig** via `/admin/archiveer` en de knop in de instellingen. Zonder
+  `wissen` maak je alleen een kopie; met `wissen: true` gaan daarna de vinkjes,
+  `excused`, `cancelled` en `playerSince` weg.
+
+Het archief staat op zichzelf. De afmeldingen worden erin bevroren als
+`afgemeld: {datum: [namen]}` per groep, want `afmeldingen` in KV gaat straks
+over de nieuwe ronde en de oude planning is dan niet meer op te vragen. Zonder
+die bevriezing zou een archief zeggen dat niemand zich ooit had afgemeld.
+
+Alleen aanwezigheid gaat mee. Wie er gemaild is en welke boetes eruit kwamen
+bewaren we hier bewust niet; die keuze is van Floris, 16-09-2026.
+
+Bekijken kan in de app onder `#archief/<id>`, per trainer of per speler,
+afdrukbaar. `archiefStats()` in de frontend rekent los van `calcGroupStats()`,
+omdat het archief zijn eigen afmeldingen meedraagt. Die twee moeten wel
+dezelfde uitkomst geven; dat is bij de bouw op 481 spelers gecontroleerd.
+
 ## Koppeling met Genkgo
 
 - Integratie-API `https://tam.genkgo.app/_/integration/api/v1`, alleen lezen,
