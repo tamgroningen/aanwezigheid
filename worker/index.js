@@ -707,9 +707,34 @@ export default {
 
       if (!body.apply) {
         const nu = (data.genkgo || {}).ronde;
-        if (nu && nu.id !== keuze.ronde.id) {
+        if (body.ronde && nu && nu.id !== keuze.ronde.id && !keuze.terugval) {
+          // Wat is er van de lopende ronde nog niet ingevuld? Dat telt straks
+          // nergens in mee, ook niet in het archief, dus daar wil je van weten
+          // voordat je overstapt.
+          const afm2 = JSON.parse(await env.AANWEZIGHEID.get('afmeldingen') || '{}');
+          const perGroep2 = afm2.perGroep || {};
+          const vandaag2 = new Intl.DateTimeFormat('en-CA', {
+            timeZone: 'Europe/Amsterdam', year: 'numeric', month: '2-digit', day: '2-digit',
+          }).format(new Date());
+          const open = [];
+          for (const t of data.trainers) {
+            for (const gr of t.groups || []) {
+              const planning = perGroep2[String(gr.genkgoId)] || {};
+              for (const datum of Object.keys(planning)) {
+                if (datum > vandaag2 || (gr.cancelled || []).includes(datum)) continue;
+                const ingevuld = (gr.attendance && datum in gr.attendance)
+                  || (gr.totalPresent && datum in gr.totalPresent);
+                if (!ingevuld) open.push({ trainer: t.name, groep: gr.name, datum });
+              }
+            }
+          }
           plan.unshift({ soort: 'archiveren', van: nu.naam, naar: keuze.ronde.naam,
-            let_op: 'de lopende ronde wordt eerst vastgelegd in het archief en daarna leeggemaakt' });
+            nog_niet_ingevuld: open.length, welke: open.slice(0, 20),
+            let_op: open.length
+              ? `${open.length} training${open.length === 1 ? '' : 'en'} van ${nu.naam} `
+                + 'is nog niet ingevuld door de trainer. Die telt nergens in mee, ook niet in het '
+                + 'archief. Laat ze eerst invullen, of stap pas later over.'
+              : 'de lopende ronde wordt eerst vastgelegd in het archief en daarna leeggemaakt' });
         }
         return json({ ok: true, toegepast: false, genkgo, groepen_in_genkgo: indeling.length, plan });
       }
@@ -725,7 +750,10 @@ export default {
       // niet meer op te vragen terwijl je dat nodig hebt voor de boetes.
       const vorigeRonde = (data.genkgo || {}).ronde;
       let gearchiveerd = null;
-      if (vorigeRonde && vorigeRonde.id !== keuze.ronde.id) {
+      // Alleen bij een overstap die iemand zelf heeft gevraagd. Valt de app
+      // terug omdat de opgeslagen ronde uit Genkgo verdwenen is, dan blijven
+      // de vinkjes staan: leegmaken hoort een besluit te zijn, geen gevolg.
+      if (body.ronde && vorigeRonde && vorigeRonde.id !== keuze.ronde.id && !keuze.terugval) {
         const a = await archiveerRonde(env, data,
           `automatisch bij de overstap naar ${keuze.ronde.naam}`, true);
         gearchiveerd = { id: a.id, ronde: a.ronde, seizoen: a.seizoen };

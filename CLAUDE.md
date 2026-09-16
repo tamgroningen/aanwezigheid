@@ -114,7 +114,9 @@ echte back-up. Behandel de andere twee als de echte.
 Een afgesloten trainingsronde gaat naar `archief:<seizoen>-<ronde>` in KV.
 Dat gebeurt op twee momenten:
 
-- **Automatisch** in `/admin/sync` zodra je naar een andere ronde overstapt.
+- **Bij een bewuste overstap** in `/admin/sync`: alleen als het verzoek zelf
+  een `ronde` meestuurt, de gekozen ronde afwijkt van de opgeslagen, en het
+  geen terugval is. Er zit geen datum of cron op.
   Dit is de belangrijkste: de sync koppelt de nieuwe groepen aan de bestaande
   en overschrijft ze, dus zonder archivering is het eindoverzicht van de
   afgesloten ronde daarna niet meer op te vragen, terwijl je dat nodig hebt om
@@ -154,6 +156,23 @@ dezelfde uitkomst geven; dat is bij de bouw op 481 spelers gecontroleerd.
 - De indeling wordt **niet** automatisch overgenomen. Iemand klikt Controleren
   en daarna Toepassen. Dat is met opzet: je wilt zien wat er verandert. Dat is
   de enige handmatige stap die overblijft.
+
+### Twee dingen die hier stil mis konden gaan
+
+`vindTrainingsronde` deed `Number(huidige.ronde)` terwijl `data.genkgo.ronde`
+een object `{id, naam}` is. Dat werd `NaN`, dus de keuze viel altijd terug op
+`gevuld[gevuld.length - 1]`: de hoogste gevulde ronde. De app zou dus
+overspringen zodra de nieuwe ronde zijn eerste groep kreeg, precies wat het
+commentaar erboven zegt te voorkomen. Het bleef onzichtbaar omdat ronde 2 leeg
+was. Vergelijk voortaan met `idVan()`, dat allebei de vormen aankan.
+
+`keuze.terugval` zegt dat de opgeslagen ronde niet meer in Genkgo staat. Dan
+wordt er niet gearchiveerd en niet leeggemaakt: dat hoort een besluit te zijn,
+geen gevolg van iets dat in Genkgo is weggehaald.
+
+De proefversie van een overstap telt de trainingen van de lopende ronde die de
+trainer nog niet heeft ingevuld en zet dat als waarschuwing bovenaan het plan.
+Die tellen namelijk nergens in mee, ook niet in het archief.
 
 ## Valkuilen die tijd hebben gekost
 

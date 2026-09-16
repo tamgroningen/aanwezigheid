@@ -1546,6 +1546,26 @@ const SYNC_LABELS = {
  * trainingsleider dit zelf doen, zonder terminal en zonder dat er per ongeluk
  * iets sneuvelt.
  */
+// Naar welke ronde we kijken. Leeg betekent: de ronde waar de app op staat.
+// Wordt gezet door Overstappen naar, en weer losgelaten na het toepassen.
+let RONDE_KEUZE = null;
+
+/**
+ * Overstappen naar een andere trainingsronde. Eerst laten zien wat het wordt,
+ * pas daarna toepassen: dit gooit de vinkjes van de lopende ronde weg nadat
+ * ze zijn gearchiveerd, en dat wil je niet per ongeluk doen.
+ */
+async function rondeKiezen(id, omschrijving) {
+    RONDE_KEUZE = id;
+    await syncDraaien(false, false);
+    const uit = document.getElementById('sync-uitslag');
+    if (uit) {
+        uit.insertAdjacentHTML('afterbegin',
+            `<p class="sync-let-op">Dit is een controle van <strong>${esc(omschrijving)}</strong>.
+            Er is nog niets veranderd.</p>`);
+    }
+}
+
 async function syncDraaien(toepassen, metTrainers) {
     const knop = document.getElementById('sync-btn');
     const uit = document.getElementById('sync-uitslag');
@@ -1558,6 +1578,7 @@ async function syncDraaien(toepassen, metTrainers) {
         r = await apiPost('/admin/sync', {
             ...(toepassen ? { apply: true } : {}),
             ...(metTrainers ? { trainers: true } : {}),
+            ...(RONDE_KEUZE ? { ronde: RONDE_KEUZE } : {}),
         });
     } catch (e) {
         r = { error: 'Genkgo niet bereikbaar: ' + e.message };
@@ -1568,6 +1589,9 @@ async function syncDraaien(toepassen, metTrainers) {
         uit.innerHTML = `<p class="sync-fout">${esc(r?.error || 'Onbekende fout')}</p>`;
         return;
     }
+    // Toegepast is toegepast: daarna staat de app zelf op de nieuwe ronde en
+    // moet een volgende controle niet nog eens die keuze meesturen.
+    if (toepassen) RONDE_KEUZE = null;
 
     const g = r.genkgo || {};
     let html = '';
@@ -1582,10 +1606,34 @@ async function syncDraaien(toepassen, metTrainers) {
     if (anders.length) {
         html += `<p class="sync-let-op">Let op: ${anders.map(x =>
             `${esc(x.naam)} bevat inmiddels ${x.groepen} groep${x.groepen === 1 ? '' : 'en'}`).join(', ')}.
-            De app blijft op ${esc(g.ronde?.naam || 'de huidige ronde')} staan tot iemand overstapt.</p>`;
+            De app blijft op ${esc(g.ronde?.naam || 'de huidige ronde')} staan tot je hieronder
+            overstapt. Wacht daarmee tot de nieuwe ronde compleet is; een indeling wordt vaak over
+            meerdere dagen gemaakt.</p>
+            <p class="sync-let-op">Bij het overstappen wordt
+            ${esc(g.ronde?.naam || 'de lopende ronde')} eerst vastgelegd in het archief en daarna
+            leeggemaakt.</p>`;
+        for (const x of anders) {
+            html += `<button class="btn-sm btn-muted" data-ronde="${x.id}"
+                data-seizoen="${esc(JSON.stringify(g.seizoen || null))}">Overstappen naar
+                ${esc(x.naam)}</button> `;
+        }
     }
 
     const plan = r.plan || [];
+    const arch = plan.find(x => x.soort === 'archiveren');
+    if (arch) {
+        const klas = arch.nog_niet_ingevuld ? 'sync-fout' : 'sync-let-op';
+        html += `<p class="${klas}"><strong>${esc(arch.van)} wordt afgesloten.</strong>
+            ${esc(arch.let_op)}</p>`;
+        if (arch.nog_niet_ingevuld) {
+            html += '<ul class="archief-lijst">' + (arch.welke || []).map(x =>
+                `<li>${esc(x.datum)} &middot; ${esc(x.groep)}
+                 <span class="archief-bij">${esc(x.trainer)}</span></li>`).join('')
+                + (arch.nog_niet_ingevuld > (arch.welke || []).length
+                    ? `<li class="archief-bij">en nog ${arch.nog_niet_ingevuld - arch.welke.length} meer</li>` : '')
+                + '</ul>';
+        }
+    }
     if (!plan.length) {
         html += '<p class="sync-gelijk">De app loopt gelijk met Genkgo, er is niets te doen.</p>';
     } else {
@@ -1637,6 +1685,9 @@ async function syncDraaien(toepassen, metTrainers) {
             ${namen.length === 1 ? 'deze trainer' : 'deze trainers'} toevoegen</button>`;
     }
     uit.innerHTML = html;
+    for (const b of uit.querySelectorAll('button[data-ronde]')) {
+        b.addEventListener('click', () => rondeKiezen(Number(b.dataset.ronde), b.textContent.trim()));
+    }
     document.getElementById('sync-apply-btn')?.addEventListener('click', () => syncDraaien(true, false));
     document.getElementById('sync-trainers-btn')?.addEventListener('click', () => syncDraaien(true, true));
 }

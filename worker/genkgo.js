@@ -112,9 +112,18 @@ export async function vindTrainingsronde(env, planningMap, huidige = {}) {
   // Eerst kijken waar de app al stond, daarna het nieuwste seizoen en zo
   // terug. Drie is genoeg: staat er in die drie niets, dan is er iets anders
   // aan de hand dan een seizoenswissel en moet er iemand naar kijken.
+  // De app slaat seizoen en ronde op als {id, naam}, maar een overstap komt
+  // binnen als een kaal id. Allebei toestaan: eerder stond hier Number() op
+  // het hele object, dat werd NaN, en dan viel de keuze hieronder altijd terug
+  // op de hoogste gevulde ronde. De app sprong dus toch over zodra de nieuwe
+  // ronde zijn eerste groep kreeg, precies wat we wilden voorkomen.
+  const idVan = (x) => Number(x && typeof x === 'object' ? x.id : x);
+  const seizoenId = idVan(huidige.seizoen);
+  const rondeId = idVan(huidige.ronde);
+
   const kandidaten = [
-    ...jaren.filter((j) => j.id === Number(huidige.seizoen)),
-    ...jaren.filter((j) => j.id !== Number(huidige.seizoen)),
+    ...jaren.filter((j) => j.id === seizoenId),
+    ...jaren.filter((j) => j.id !== seizoenId),
   ].slice(0, 3);
 
   const bekeken = [];
@@ -160,10 +169,15 @@ export async function vindTrainingsronde(env, planningMap, huidige = {}) {
     // Overstappen is daarom een besluit dat iemand neemt. `rondes` en
     // `seizoenen` gaan mee terug zodat het beheerscherm kan laten zien dat er
     // een volgende ronde klaarstaat en hoe vol die inmiddels is.
-    const gekozen = gevuld.find((r) => r.id === Number(huidige.ronde)) || gevuld[gevuld.length - 1];
+    const staatEr = gevuld.find((r) => r.id === rondeId);
+    const gekozen = staatEr || gevuld[gevuld.length - 1];
     return {
       seizoen: { id: jaar.id, naam: jaar.name },
       ronde: gekozen,
+      // Stond de opgeslagen ronde er niet meer bij, dan is dit een terugval en
+      // geen bewuste overstap. De sync archiveert dan niet, want dat zou de
+      // lopende ronde leegmaken zonder dat iemand daarom vroeg.
+      terugval: !staatEr && rondeId ? true : false,
       rondes,
       seizoenen: jaren.map((j) => ({ id: j.id, naam: j.name })),
       boom,
