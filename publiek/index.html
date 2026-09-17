@@ -242,16 +242,25 @@ function calcGroupStats(group) {
         const pct = effectiveSessions > 0 ? Math.round((count / effectiveSessions) * 100) : 0;
         return { player, count, totalSessions: eigenSessies, excusedCount, effectiveSessions, pct, sinds };
     });
-    // Use totalPresent (incl. subs) per date when available, otherwise count from checklist
+    // Gemiddelde opkomst: aanwezigen gedeeld door het aantal plaatsen. Waar
+    // mogelijk telt totalPresent, want daar zitten invallers in.
+    //
+    // Per trainingsdag tellen we alleen de spelers die er toen ook in zaten.
+    // Eerder werd door het aantal spelers van vandaag gedeeld, ook voor
+    // trainingen van weken terug, en dan zakte het gemiddelde van een hele
+    // groep zodra er iemand bij kwam. Dat zag er uit als een opkomstprobleem
+    // terwijl er alleen iemand was ingeschreven.
     let avgAttendance = 0;
-    if (totalSessions > 0 && group.players.length > 0) {
-        let presentSum = 0;
-        for (const d of activeDates) {
-            const tp = group.totalPresent?.[d];
-            presentSum += tp != null ? tp : (group.attendance?.[d] || []).length;
-        }
-        avgAttendance = Math.round((presentSum / (totalSessions * group.players.length)) * 100);
+    let presentSum = 0, plaatsen = 0;
+    for (const d of activeDates) {
+        const tp = group.totalPresent?.[d];
+        presentSum += tp != null ? tp : (group.attendance?.[d] || []).length;
+        plaatsen += group.players.filter(p => {
+            const sinds = (group.playerSince || {})[p];
+            return !sinds || d >= sinds;
+        }).length;
     }
+    if (plaatsen > 0) avgAttendance = Math.round((presentSum / plaatsen) * 100);
     return { playerStats, totalSessions, avgAttendance };
 }
 

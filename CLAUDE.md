@@ -96,6 +96,19 @@ dan stopt de run. Draai dat niet terug.
 Mailadressen worden per run bij Genkgo opgehaald en nergens bewaard; de app
 slaat van spelers alleen naam en persoonsnummer op.
 
+## Twee percentages, niet één
+
+Verwar ze niet, want ze reageren verschillend op een speler erbij:
+
+- **Per speler**: aanwezig gedeeld door de trainingen die voor hem meetellen.
+  Begint bij zijn `playerSince`, dus instromen verlaagt zijn percentage niet.
+- **Gemiddelde opkomst van de groep**: aanwezigen gedeeld door het aantal
+  plaatsen. Dat aantal wordt **per trainingsdag** geteld, alleen de spelers die
+  er toen in zaten. Werd eerst gedeeld door het aantal spelers van vandaag, ook
+  voor trainingen van weken terug; dan zakte het gemiddelde van een hele groep
+  zodra er iemand bij kwam. Bij twaalf spelers en drie ingevulde trainingen was
+  dat 75% naar 69% zonder dat er iets aan de opkomst veranderde.
+
 ## Back-ups
 
 Drie kopieën bij drie partijen, allemaal op zondag:
