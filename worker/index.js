@@ -196,7 +196,10 @@ function nietGekomen(data, perGroep) {
         for (const speler of g.players || []) {
           if (aanwezig.has(speler) || afgemeld.has(speler)) continue;
           // Zat hij toen nog niet in deze groep, dan gaat het hem niet aan.
-          if ((g.playerSince || {})[speler] && datum < g.playerSince[speler]) continue;
+          // De instapdag zelf telt ook niet mee: dat is de dag waarop de sync
+          // liep, en stond die training al ingevuld, dan kon de trainer hem
+          // niet eens aanvinken. Hij begint bij de eerstvolgende training.
+          if ((g.playerSince || {})[speler] && datum <= g.playerSince[speler]) continue;
           uit.push({
             sleutel: `${g.id}|${datum}|${speler}`,
             speler, datum, groep: g.name, trainer: trainer.name,

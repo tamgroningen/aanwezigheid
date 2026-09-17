@@ -224,9 +224,10 @@ function calcGroupStats(group) {
         // Wie halverwege is ingestroomd telt alleen mee vanaf zijn eigen
         // instapdatum. Anders staat iemand op 0% voor trainingen die al
         // geweest waren toen hij nog in een andere groep zat.
+        // De instapdag zelf telt niet mee, zie de Worker.
         const sinds = (group.playerSince || {})[player];
         for (const d of activeDates) {
-            if (sinds && d < sinds) continue;
+            if (sinds && d <= sinds) continue;
             if ((group.attendance?.[d] || []).includes(player)) count++;
             // Een afmelding via Genkgo telt hetzelfde als een handmatig
             // geoorloofde afwezigheid: die training valt uit de noemer van
@@ -236,7 +237,7 @@ function calcGroupStats(group) {
                      || isAfgemeld(group, d, player)) excusedCount++;
         }
         const eigenSessies = sinds
-            ? activeDates.filter(d => d >= sinds).length
+            ? activeDates.filter(d => d > sinds).length
             : totalSessions;
         const effectiveSessions = eigenSessies - excusedCount;
         const pct = effectiveSessions > 0 ? Math.round((count / effectiveSessions) * 100) : 0;
@@ -257,7 +258,7 @@ function calcGroupStats(group) {
         presentSum += tp != null ? tp : (group.attendance?.[d] || []).length;
         plaatsen += group.players.filter(p => {
             const sinds = (group.playerSince || {})[p];
-            return !sinds || d >= sinds;
+            return !sinds || d > sinds;
         }).length;
     }
     if (plaatsen > 0) avgAttendance = Math.round((presentSum / plaatsen) * 100);
