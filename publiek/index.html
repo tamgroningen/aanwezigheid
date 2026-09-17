@@ -1153,7 +1153,14 @@ function renderGroup(trainerId, groupId) {
                 // pas mee zodra de dag aanbrak en niemand zag dat aankomen.
                 // De worker weigert zulke invoer ook, dit is de zichtbare
                 // helft daarvan.
-                html += '<td class="komt-nog"></td>';
+                //
+                // Afmeldingen laten we wel zien. Daar is afmelden voor
+                // bedoeld: de trainer weet vooruit wie er niet komt en kan
+                // zijn training daarop inrichten, en de training kan door een
+                // ander worden overgenomen.
+                html += `<td class="komt-nog${afgemeld ? ' is-afgemeld' : ''}"${merk}>`
+                    + (afgemeld ? '<span class="afgemeld-merk">afgemeld</span>' : '')
+                    + '</td>';
             } else if (canEdit && isAdmin()) {
                 const selClass = present ? 'val-present' : (excused ? 'val-excused' : 'val-absent');
                 // Drie toestanden, en maar twee daarvan zijn een keuze:
