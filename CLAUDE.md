@@ -109,6 +109,26 @@ Verwar ze niet, want ze reageren verschillend op een speler erbij:
   zodra er iemand bij kwam. Bij twaalf spelers en drie ingevulde trainingen was
   dat 75% naar 69% zonder dat er iets aan de opkomst veranderde.
 
+## Verplaatsen wist de openstaande boetes, en dat is met opzet
+
+Haal je iemand uit een groep, dan verdwijnen zijn nog niet verstuurde regels
+voor die groep meteen. De lijst wordt elke ochtend opgebouwd door per groep de
+huidige spelers langs te lopen, dus wie er niet meer in zit levert niets op. Er
+wordt niets afgevinkt; de regel bestaat gewoon niet meer. Zet je hem er weer
+in, dan komt de regel ook niet terug, want de sync zet zijn instapdatum dan op
+vandaag en de gemiste training ligt daarvoor.
+
+**Dit is geen bug en moet niet gerepareerd worden.** Besluit van Floris,
+17-09-2026: wie verplaatst wordt zat kennelijk op een trainingstijd die niet
+paste, dus die gemiste trainingen zeggen weinig en hij begint met een schone
+lei. Al verstuurde berichten blijven wel staan.
+
+Gevolg om te kennen: uit een groep halen en er weer in zetten is daarmee een
+knop waarmee je iemands openstaande boetes wist. Wil een volgend bestuur dat
+anders, dan moet de wachtrij losgekoppeld worden van het huidige
+groepslidmaatschap: de hele regel bewaren in plaats van alleen de sleutel, en
+hem laten staan tot hij verstuurd of bewust afgevinkt is.
+
 ## Back-ups
 
 Drie kopieën bij drie partijen, allemaal op zondag:
