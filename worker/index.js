@@ -809,13 +809,18 @@ export default {
         // een speler die halverwege overstapt als afwezig bij alle trainingen
         // die de groep daarvoor had, en krijgt hij daar ook nog berichten
         // over. Wie er al stond krijgt geen datum en telt dus vanaf het begin.
+        //
+        // Ook vastleggen als de groep nog helemaal leeg is. Eerder gebeurde dat
+        // alleen bij groepen waar al aanwezigheid in stond, en dan bleef dit
+        // gat over: trainer heeft nog niets ingevuld, er komt een speler bij,
+        // en daarna vult de trainer alsnog de trainingen van de weken ervoor
+        // in. Die speler telde dan als afwezig bij trainingen waar hij nog
+        // niet bij hoorde.
         if (!g.playerSince) g.playerSince = {};
-        if (Object.keys(g.attendance || {}).length) {
-          const alAanwezig = new Set((g.players || []).map(vlak));
-          for (const sp of bron.spelers) {
-            if (!alAanwezig.has(vlak(sp.naam)) && !g.playerSince[sp.naam]) {
-              g.playerSince[sp.naam] = vandaagInAmsterdam();
-            }
+        const alAanwezig = new Set((g.players || []).map(vlak));
+        for (const sp of bron.spelers) {
+          if (!alAanwezig.has(vlak(sp.naam)) && !g.playerSince[sp.naam]) {
+            g.playerSince[sp.naam] = vandaagInAmsterdam();
           }
         }
 
