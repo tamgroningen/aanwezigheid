@@ -20,6 +20,20 @@ const PLANNING_MAP = 3433;
 // invult haalt het nog; een administratief ongeluk van maanden geleden niet.
 const MAIL_VENSTER_DAGEN = 21;
 
+// Groepen die nooit een boetemail krijgen. De selectie regelt afmelden in de
+// eigen appgroep, dus daar zegt een ontbrekend vinkje niets.
+//
+// Op Genkgo-nummer en niet op naam: de groeps-id in de app komt van de
+// groepsnaam, en die verandert bij het minste of geringste. Dan zou deze regel
+// stilletjes vervallen en gaan er alsnog boetes uit.
+//
+// Let op: dit geldt voor de selectie van dinsdag en donderdag. De vrijdaggroep
+// "Selectie / 4" hoort er NIET bij, die krijgt gewoon boetes.
+const GEEN_BOETES = new Set([
+  18111,  // Dinsdag 18:30-20:00 Selectie
+  18133,  // Donderdag 19:00-20:30 Selectie
+]);
+
 const NAMES = [
   'federer', 'nadal', 'alcaraz', 'sinner', 'thiem',
   'swiatek', 'medvedev', 'dimitrov', 'zverev', 'raducanu', 'fritz',
@@ -180,6 +194,7 @@ function nietGekomen(data, perGroep) {
   const uit = [];
   for (const trainer of data.trainers) {
     for (const g of trainer.groups || []) {
+      if (GEEN_BOETES.has(Number(g.genkgoId))) continue;
       const planning = perGroep[String(g.genkgoId)] || {};
       const afgelast = new Set(g.cancelled || []);
       for (const datum of Object.keys(planning)) {

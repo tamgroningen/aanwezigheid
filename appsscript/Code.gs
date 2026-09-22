@@ -18,6 +18,27 @@
 
 var BOETEBELEID = 'https://tam.nl/tennis/training/trainingsboetes';
 
+// --- remmen tegen een golf berichten ------------------------------------
+//
+// Alles gaat vanaf fiscus@tam.nl, dus een fout komt op naam van de fiscus
+// terecht. Deze drie grenzen zijn er niet voor het normale geval maar voor het
+// geval dat er iets stuk is.
+
+// Meer dan dit in een ochtend is geen drukke week maar een storing. Denk aan
+// een groep die in Genkgo hernoemd wordt: dan veranderen alle sleutels en
+// wordt de hele historie binnen het venster van 21 dagen opnieuw mailbaar.
+// Boven deze grens gaat er niets uit en krijgt de fiscus bericht.
+var MAX_PER_RUN = 40;
+
+// Hoeveel berichten iemand op een dag hoogstens krijgt. Drie mails op een
+// ochtend over drie gemiste trainingen leest als spam, ook als het klopt. De
+// rest blijft staan en gaat de dagen erna alsnog, een per dag.
+var MAX_PER_PERSOON = 1;
+
+// Waar de dagelijkse samenvatting heen gaat. Zo gebeurt er nooit iets in
+// stilte, ook niet als het goed gaat.
+var MELD_AAN = 'fiscus@tam.nl';
+
 // De vaste handtekening van fiscus@tam.nl. Wisselt het bestuur, dan zijn dit
 // de drie regels die je aanpast.
 var FISCUS_NAAM = 'Victor Miedema';
@@ -179,9 +200,31 @@ function draaiVerzending(droog) {
     vanaf += res.regels.length;
   }
 
-  var verstuurd = 0, zonderAdres = 0, mislukt = 0;
+  // Rem 1: een onverwacht grote stapel is een storing, geen drukke week.
+  if (!droog && regels.length > MAX_PER_RUN) {
+    var waarschuwing = 'De verzending is gestopt: er stonden ' + regels.length
+      + ' berichten klaar en de grens ligt op ' + MAX_PER_RUN + '.\n\n'
+      + 'Dit duidt meestal op iets dat stuk is, bijvoorbeeld een groep die in '
+      + 'Genkgo hernoemd is. Er is niets verstuurd en niets afgevinkt.\n\n'
+      + 'Kijk in de app onder Instellingen bij "Niet gekomen zonder afmelding".';
+    GmailApp.sendEmail(MELD_AAN, 'Trainingsmails gestopt: ' + regels.length + ' klaar', waarschuwing);
+    Logger.log(waarschuwing);
+    return 'gestopt, te veel klaar: ' + regels.length;
+  }
+
+  var verstuurd = 0, zonderAdres = 0, mislukt = 0, uitgesteld = 0;
+  var perPersoon = {};
+  var verzonden = [];
   for (var j = 0; j < regels.length; j++) {
     var regel = regels[j];
+
+    // Rem 2: hoogstens een bericht per persoon per dag.
+    perPersoon[regel.speler] = (perPersoon[regel.speler] || 0) + 1;
+    if (perPersoon[regel.speler] > MAX_PER_PERSOON) {
+      Logger.log('UITGESTELD tot morgen: ' + regel.speler + ' (' + regel.datum + ')');
+      uitgesteld++;
+      continue;
+    }
 
     if (!regel.mail) {
       // Geen adres in Genkgo. Niet afvinken: dan blijft hij staan en zien we
@@ -199,6 +242,7 @@ function draaiVerzending(droog) {
     try {
       stuur_(regel.mail, bericht_(regel));
       verstuurd++;
+      verzonden.push(regel.speler + ' (' + regel.datum + ', ' + regel.groep + ')');
     } catch (e) {
       Logger.log('MISLUKT: ' + regel.speler + ': ' + e);
       mislukt++;
@@ -219,8 +263,16 @@ function draaiVerzending(droog) {
   }
 
   var samenvatting = 'verstuurd ' + verstuurd + ', zonder adres ' + zonderAdres
-                   + ', mislukt ' + mislukt;
+                   + ', mislukt ' + mislukt + ', uitgesteld ' + uitgesteld;
   Logger.log(samenvatting);
+
+  // Rem 3: nooit in stilte. Ging er iets uit, dan weet de fiscus wat en aan wie.
+  if (!droog && verstuurd > 0) {
+    GmailApp.sendEmail(MELD_AAN, 'Trainingsmails: ' + verstuurd + ' verstuurd',
+      samenvatting + '\n\n' + verzonden.join('\n')
+      + (uitgesteld ? '\n\nUitgesteld tot morgen omdat iemand er meer dan een had: '
+                      + uitgesteld : ''));
+  }
   return samenvatting;
 }
 

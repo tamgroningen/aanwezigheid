@@ -96,6 +96,34 @@ dan stopt de run. Draai dat niet terug.
 Mailadressen worden per run bij Genkgo opgehaald en nergens bewaard; de app
 slaat van spelers alleen naam en persoonsnummer op.
 
+## Regels en remmen rond de mails
+
+**De selectie van dinsdag en donderdag krijgt nooit een boetemail.** Die
+groepen melden zich af in hun eigen appgroep, dus een ontbrekend vinkje zegt
+daar niets. Staat als `GEEN_BOETES` in de Worker, op **Genkgo-nummer** en niet
+op naam: de groeps-id komt van de groepsnaam en verandert bij het minste of
+geringste, en dan zou de regel stil vervallen. De vrijdaggroep *Selectie / 4*
+(18113) hoort er **niet** bij en krijgt gewoon boetes. Besluit van Floris,
+22-09-2026.
+
+**Drie remmen in het Apps Script**, voor het geval er iets stuk is:
+
+- `MAX_PER_RUN = 40`. Meer klaar dan dit is geen drukke week maar een storing,
+  bijvoorbeeld een hernoemde groep waardoor alle sleutels veranderen en de hele
+  historie binnen het venster van 21 dagen opnieuw mailbaar wordt. Dan gaat er
+  niets uit, wordt er niets afgevinkt, en krijgt de fiscus bericht.
+- `MAX_PER_PERSOON = 1` per dag. Drie mails op een ochtend leest als spam, ook
+  als ze kloppen. De rest blijft staan en gaat de dagen erna, een per dag.
+- Na elke run die iets verstuurde gaat er een samenvatting naar `MELD_AAN` met
+  wie er bericht heeft gehad. Er gebeurt dus nooit iets in stilte.
+
+**Let op bij triggers:** een tijdtrigger in Apps Script geeft een
+gebeurtenisobject mee als eerste argument. `verstuurNietGekomen(droog)` kreeg
+dat object, en dat is waar, dus de trigger draaide van 17 tot 22 september een
+droge test zonder dat iemand iets kreeg. Het logboek stond vol met ZOU MAILEN.
+Zet een vlag daarom nooit op de eerste plaats van een functie die een trigger
+aanroept; die staat nu in `draaiVerzending()`.
+
 ## Twee percentages, niet één
 
 Verwar ze niet, want ze reageren verschillend op een speler erbij:
