@@ -127,6 +127,12 @@ Let op: MailApp vraagt een ander OAuth-recht dan GmailApp. Na deze wissel moet
 de eigenaar het script eenmalig opnieuw goedkeuren, anders faalt de trigger met
 "Authorization required".
 
+**Antwoorden gaan naar motivator@tam.nl.** De mail vertrekt vanaf
+fiscus@tam.nl, want het gaat over boetes, maar de vragen die erop komen gaan
+over de training zelf. `replyTo` is geen doorsturen: het bericht gaat alleen
+naar de speler, alleen wie op Beantwoorden drukt komt bij de trainingsleider
+uit.
+
 **Let op bij triggers:** een tijdtrigger in Apps Script geeft een
 gebeurtenisobject mee als eerste argument. `verstuurNietGekomen(droog)` kreeg
 dat object, en dat is waar, dus de trigger draaide van 17 tot 22 september een

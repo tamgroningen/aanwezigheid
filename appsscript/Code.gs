@@ -39,6 +39,15 @@ var MAX_PER_PERSOON = 1;
 // stilte, ook niet als het goed gaat.
 var MELD_AAN = 'fiscus@tam.nl';
 
+// Waar antwoorden heen gaan. De mail vertrekt vanaf fiscus@tam.nl, want die
+// gaat over de boetes, maar de vragen die erop komen gaan over de training
+// zelf: "ik was er wel", "mijn trainer heeft het verkeerd genoteerd". Die
+// horen bij de trainingsleider.
+//
+// Dit is geen doorsturen. Het bericht zelf gaat alleen naar de speler; alleen
+// wie op Beantwoorden drukt komt hier uit.
+var ANTWOORD_AAN = 'motivator@tam.nl';
+
 // De vaste handtekening van fiscus@tam.nl. Wisselt het bestuur, dan zijn dit
 // de drie regels die je aanpast.
 var FISCUS_NAAM = 'Victor Miedema';
@@ -133,7 +142,8 @@ function bericht_(regel) {
        + 'worden de boetes kwijtgescholden. Het hele beleid lees je op ' + BOETEBELEID);
   r.push('');
   r.push('Was je er wel? Dan is er iets misgegaan bij de presentie. Neem even contact op met '
-       + regel.trainer + ', want je trainer vult de presentielijst in.');
+       + regel.trainer + ', want je trainer vult de presentielijst in. Je kunt ook gewoon op dit '
+       + 'bericht antwoorden, dan komt het bij de trainingsleider terecht.');
 
   // Onder het bericht komt de vaste handtekening van fiscus@tam.nl.
   var tekst = r.join('\n') + '\n\n' + handtekeningTekst_();
@@ -162,6 +172,7 @@ function bericht_(regel) {
 function stuur_(adres, m) {
   MailApp.sendEmail({
     to: adres,
+    replyTo: ANTWOORD_AAN,
     subject: m.onderwerp,
     body: m.tekst,
     htmlBody: m.html,
