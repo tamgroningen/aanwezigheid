@@ -144,7 +144,21 @@ function stuur_(adres, m) {
  * `droog` verstuurt niets en vinkt niets af, dan zie je in het logboek wie er
  * aan de beurt zou zijn.
  */
-function verstuurNietGekomen(droog) {
+function verstuurNietGekomen(e) {
+  // LET OP: een tijdtrigger roept deze functie aan met een gebeurtenisobject
+  // als eerste argument. Stond hier `function verstuurNietGekomen(droog)`, dan
+  // was `droog` dus altijd waar en draaide de trigger vijf dagen lang een
+  // droge test zonder dat iemand iets kreeg. Daarom staat de vlag hieronder in
+  // een eigen functie en nooit meer op de eerste plaats.
+  return draaiVerzending(false);
+}
+
+/** Laat zien wie er aan de beurt is, zonder iets te versturen. */
+function proefdraaien() {
+  return draaiVerzending(true);
+}
+
+function draaiVerzending(droog) {
   // Eerst de hele lijst ophalen, pas daarna versturen. Afvinken verandert de
   // lijst bij de Worker, dus wie tijdens het versturen doorbladert vraagt om
   // overgeslagen of dubbele regels.
@@ -208,11 +222,6 @@ function verstuurNietGekomen(droog) {
                    + ', mislukt ' + mislukt;
   Logger.log(samenvatting);
   return samenvatting;
-}
-
-/** Laat zien wie er aan de beurt is, zonder iets te versturen. */
-function proefdraaien() {
-  return verstuurNietGekomen(true);
 }
 
 /**
