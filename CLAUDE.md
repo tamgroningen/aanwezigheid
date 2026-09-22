@@ -117,6 +117,16 @@ geringste, en dan zou de regel stil vervallen. De vrijdaggroep *Selectie / 4*
 - Na elke run die iets verstuurde gaat er een samenvatting naar `MELD_AAN` met
   wie er bericht heeft gehad. Er gebeurt dus nooit iets in stilte.
 
+**Verzenden met MailApp, niet GmailApp.** GmailApp legt van elk bericht een
+kopie in Verzonden, en bij tientallen per ochtend loopt die map van de fiscus
+vol met post die hij zelf nooit schreef. MailApp verstuurt vanaf hetzelfde
+adres en bewaart niets. Wat je opgeeft is het teruglezen in Gmail; daarvoor is
+de dagelijkse samenvatting naar `MELD_AAN` in de plaats gekomen.
+
+Let op: MailApp vraagt een ander OAuth-recht dan GmailApp. Na deze wissel moet
+de eigenaar het script eenmalig opnieuw goedkeuren, anders faalt de trigger met
+"Authorization required".
+
 **Let op bij triggers:** een tijdtrigger in Apps Script geeft een
 gebeurtenisobject mee als eerste argument. `verstuurNietGekomen(droog)` kreeg
 dat object, en dat is waar, dus de trigger draaide van 17 tot 22 september een

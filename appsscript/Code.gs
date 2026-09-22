@@ -151,8 +151,19 @@ function bericht_(regel) {
   return { onderwerp: onderwerp, tekst: tekst, html: html };
 }
 
+// MailApp en niet GmailApp: dat is het enige verschil dat telt hier. GmailApp
+// legt van elk bericht een kopie in Verzonden, en bij tientallen berichten per
+// ochtend loopt de map van de fiscus vol met post die hij zelf nooit heeft
+// geschreven. MailApp verstuurt vanaf hetzelfde adres maar bewaart niets.
+//
+// Wat je daarmee opgeeft is het teruglezen in Gmail. Daarom gaat er na elke
+// run een samenvatting naar de fiscus met wie er bericht heeft gehad, en houdt
+// de app per regel bij wat er verstuurd is.
 function stuur_(adres, m) {
-  GmailApp.sendEmail(adres, m.onderwerp, m.tekst, {
+  MailApp.sendEmail({
+    to: adres,
+    subject: m.onderwerp,
+    body: m.tekst,
     htmlBody: m.html,
     name: 'Tennisclub Albertus Magnus',
     inlineImages: { tamlogo: logo_() },
@@ -207,7 +218,8 @@ function draaiVerzending(droog) {
       + 'Dit duidt meestal op iets dat stuk is, bijvoorbeeld een groep die in '
       + 'Genkgo hernoemd is. Er is niets verstuurd en niets afgevinkt.\n\n'
       + 'Kijk in de app onder Instellingen bij "Niet gekomen zonder afmelding".';
-    GmailApp.sendEmail(MELD_AAN, 'Trainingsmails gestopt: ' + regels.length + ' klaar', waarschuwing);
+    MailApp.sendEmail({ to: MELD_AAN, subject: 'Trainingsmails gestopt: ' + regels.length + ' klaar',
+                        body: waarschuwing });
     Logger.log(waarschuwing);
     return 'gestopt, te veel klaar: ' + regels.length;
   }
@@ -268,10 +280,10 @@ function draaiVerzending(droog) {
 
   // Rem 3: nooit in stilte. Ging er iets uit, dan weet de fiscus wat en aan wie.
   if (!droog && verstuurd > 0) {
-    GmailApp.sendEmail(MELD_AAN, 'Trainingsmails: ' + verstuurd + ' verstuurd',
-      samenvatting + '\n\n' + verzonden.join('\n')
-      + (uitgesteld ? '\n\nUitgesteld tot morgen omdat iemand er meer dan een had: '
-                      + uitgesteld : ''));
+    MailApp.sendEmail({ to: MELD_AAN, subject: 'Trainingsmails: ' + verstuurd + ' verstuurd',
+      body: samenvatting + '\n\n' + verzonden.join('\n')
+        + (uitgesteld ? '\n\nUitgesteld tot morgen omdat iemand er meer dan een had: '
+                        + uitgesteld : '') });
   }
   return samenvatting;
 }

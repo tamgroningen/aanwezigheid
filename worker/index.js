@@ -188,8 +188,22 @@ function vandaagInAmsterdam() {
   }).format(new Date());
 }
 
-function nietGekomen(data, perGroep) {
+/**
+ * `boetevrij` is een KV-sleutel {vanaf, personen: [genkgoId]} voor mensen die
+ * pas vanaf een bepaalde datum meetellen. Nu: de eerstejaars, omdat het
+ * boetebeleid pas op 20-09-2026 is rondgestuurd en zij daarvoor niet konden
+ * weten hoe het werkte.
+ *
+ * Bewust géén afmelding: dan zou de training uit hun noemer vallen en klopte
+ * hun opkomstpercentage niet meer. De presentie blijft precies zoals hij is,
+ * alleen de boete en de mail vervallen.
+ *
+ * De lijst staat in KV en niet in deze code, want deze repo is openbaar.
+ */
+function nietGekomen(data, perGroep, boetevrij) {
   const vandaag = vandaagInAmsterdam();
+  const vrij = new Set((boetevrij && boetevrij.personen) || []);
+  const vrijTot = (boetevrij && boetevrij.vanaf) || null;
 
   const uit = [];
   for (const trainer of data.trainers) {
@@ -215,11 +229,16 @@ function nietGekomen(data, perGroep) {
           // liep, en stond die training al ingevuld, dan kon de trainer hem
           // niet eens aanvinken. Hij begint bij de eerstvolgende training.
           if ((g.playerSince || {})[speler] && datum <= g.playerSince[speler]) continue;
+
+          const persoonId = Object.entries(g.playerIds || {})
+            .find(([, n]) => n === speler)?.[0] || null;
+          // Boetevrij tot een datum: wel afwezig in de lijst, geen bericht.
+          if (vrijTot && datum < vrijTot && persoonId && vrij.has(Number(persoonId))) continue;
+
           uit.push({
             sleutel: `${g.id}|${datum}|${speler}`,
             speler, datum, groep: g.name, trainer: trainer.name,
-            genkgoId: g.genkgoId,
-            persoonId: Object.entries(g.playerIds || {}).find(([, n]) => n === speler)?.[0] || null,
+            genkgoId: g.genkgoId, persoonId,
           });
         }
       }
@@ -326,12 +345,27 @@ async function archiveerRonde(env, data, reden, wissen) {
 }
 
 async function werkNietGekomenBij(env, data, perGroep) {
+  const boetevrij = JSON.parse(await env.AANWEZIGHEID.get('boetevrij') || 'null');
+  // Vanaf welke trainingsdatum er berichten uitgaan. Het boetebeleid is op
+  // 20-09-2026 nogmaals rondgestuurd, dus over trainingen van daarvoor mailen
+  // we niet.
+  //
+  // LET OP het verschil, want dat is bewust: dit onderdrukt alleen de mail.
+  // De boetes van voor die datum blijven voor ouderejaars gewoon staan en
+  // worden op de presentielijst afgerekend. De filter zit daarom hier, bij het
+  // samenstellen van de verzendlijst, en niet in nietGekomen(): daar zou hij
+  // ook het overzicht leegmaken waar die boetes uit komen.
+  //
+  // Alleen voor eerstejaars zijn die boetes echt kwijtgescholden, zie de
+  // sleutel `boetevrij`.
+  const mailVanaf = (JSON.parse(await env.AANWEZIGHEID.get('mailvanaf') || 'null') || {}).vanaf || null;
   const opslag = JSON.parse(await env.AANWEZIGHEID.get('nietgekomen') || '{}');
   const vorige = new Set(opslag.vorige || []);
   const gemaild = opslag.gemaild || {};
 
-  const huidig = nietGekomen(data, perGroep);
-  const klaar = huidig.filter((r) => vorige.has(r.sleutel) && !gemaild[r.sleutel]);
+  const huidig = nietGekomen(data, perGroep, boetevrij);
+  const klaar = huidig.filter((r) => vorige.has(r.sleutel) && !gemaild[r.sleutel]
+    && (!mailVanaf || r.datum >= mailVanaf));
 
   const nieuw = {
     bijgewerkt: new Date().toISOString(),
@@ -1085,7 +1119,8 @@ export default {
       // Hoe vaak is iemand deze ronde al niet komen opdagen? Dat hoort in de
       // mail, want er hangt een boete aan de derde keer.
       const afm = JSON.parse(await env.AANWEZIGHEID.get('afmeldingen') || '{}');
-      const alles = nietGekomen(data, afm.perGroep || {});
+      const boetevrij = JSON.parse(await env.AANWEZIGHEID.get('boetevrij') || 'null');
+      const alles = nietGekomen(data, afm.perGroep || {}, boetevrij);
       const telling = {};
       for (const r of alles) telling[r.speler] = (telling[r.speler] || 0) + 1;
 
