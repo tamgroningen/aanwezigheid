@@ -293,6 +293,10 @@ legt uit *waarom* iets zo is, niet wat de regel doet.
 
 ## Nog open
 
+**De stand van zaken van 22-09-2026 staat in `../STAND-2026-09-22.md`.** Lees
+die eerst: daar staat waarom de mails uit staan, wat er klaarligt maar nog niet
+is ingezet, en welke twee presentielijsten nog nagetrokken moeten worden.
+
 - De overnemers-parser in `afmeldingen.js`.
 - De begrotingstoelichting voor de OALV zegt nog 10:00 in plaats van 09:00.
 - Het mailadres van Kristjan Liiv ontbreekt in de trainerslijst
