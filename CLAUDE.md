@@ -298,9 +298,36 @@ die eerst: daar staat waarom de mails uit staan, wat er klaarligt maar nog niet
 is ingezet, en welke twee presentielijsten nog nagetrokken moeten worden.
 
 - De overnemers-parser in `afmeldingen.js`.
+- Afmelden voor trainingen via de Youmie-app: onderzoek en plan in
+  `docs/afmelden-via-youmie.md` (2 okt 2026). Eerst een Webview naar
+  `tam.nl/mijn-profiel/mijn-planning`; eigen afmeldpagina alleen als dat wringt.
 - De begrotingstoelichting voor de OALV zegt nog 10:00 in plaats van 09:00.
 - Het mailadres van Kristjan Liiv ontbreekt in de trainerslijst
   (`docs/trainers-genkgo.csv`).
 - Frans Wouters heeft nog trainingen openstaan.
 - Bij Genkgo navragen of losse trainersaccounts met eenmalige aanmelding kunnen,
   en melden dat "Download voorbeeld" bij de importfunctie een interne fout geeft.
+
+## Koppeling met de TAM-app (in opbouw, 28-11-2026, nog niet uitgerold)
+
+Besluit Floris 28-11-2026: afmelden en aanwezigheid gebeuren volledig hier, niet meer in Genkgo. De TAM-app
+(`~/projects/tam/tam-app`) is de voorkant voor leden. Code in `worker/app.js`, test in
+`worker/test/app-afmeldingen.test.mjs` (`node test/app-afmeldingen.test.mjs ../backups/<back-up>.json`).
+
+- `GET /app/trainingen?lid=`, `POST /app/afmelden`, `POST /app/afmelding-intrekken`, alleen met header
+  `X-App-Sleutel` (secret `APP_SLEUTEL`; zonder secret alles dicht).
+- App-afmeldingen staan in **D1** (binding `DB`, tabellen `afmeldingen` en `afmeldlog`), niet in KV. KV `afmeldingen`
+  blijft alleen Genkgo. Alles wat afmeldingen leest gaat via `metAppAfmeldingen()` / `voegAppToe()`: trainerslijst,
+  boetes (`nietGekomen`), archief, sync-voorproef. Nieuwe lezer erbij? Ook via die functies, anders krijgt wie zich
+  via de app afmeldde alsnog een boete.
+- Back-ups: `/admin/export` geeft `app` mee (Drive), de zondagse KV-kopie schrijft `backup:<datum>:app`, het
+  laptopscript haalt D1 op (en schrijft `null` als dat niet lukt).
+- **Overnemen** (28-11-2026): `GET /app/open?lid=` (vrije plekken komende 14 dagen, je eigen overnames, teller)
+  en `POST /app/overnemen` / `/app/overname-intrekken` {lid, naam, groep, datum}. Tabel `overnames`
+  (migratie 0002), logboek in `afmeldlog`. Een plek komt vrij door een afmelding (Genkgo of app), min de overnames in
+  Genkgo (alleen als aantal bekend). Tellen en invoegen in één SQL-opdracht, dus de laatste plek gaat naar één lid.
+  Maximaal 2 per trainingsronde (besluit 28-11-2026), ook in de SQL-opdracht. Overnemen kan tot de begintijd uit de groepsnaam, intrekken tot 09:00. Een afmelding intrekken kan niet meer als je
+  plek al is overgenomen. De trainer ziet de invallers bij naam in de rij "Invallers (app)" (`dag.invallers` uit
+  `voegAppToe`). Bewust niet: voorrang bij roulatie. Vrije plek = alleen een afmelding, niet de capaciteit. Genkgo-overnames tellen niet mee in de teller.
+- Vóór de eerste uitrol: `npx wrangler d1 create aanwezigheid`, id in `wrangler.toml` (staat nu op een nep-id, zodat
+  een uitrol faalt), `npx wrangler d1 migrations apply aanwezigheid --remote`, `APP_SLEUTEL` zetten.

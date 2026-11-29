@@ -1247,7 +1247,23 @@ function renderGroup(trainerId, groupId) {
         html += '<td></td><td></td></tr>';
     }
 
+    // Invallers uit de TAM-app: die kennen we wel bij naam. Ze nemen de plek in van iemand die zich afmeldde.
+    const heeftInvallers = lesdagen(group).some(d => (AFMELDINGEN[String(group.genkgoId)]?.[d]?.invallers || []).length);
+    if (heeftInvallers) {
+        html += '<tr><td style="font-size:0.75rem;color:var(--muted)">Invallers (app)</td>';
+        for (const d of lesdagen(group)) {
+            if (cancelled.includes(d)) { html += '<td class="cancelled"></td>'; continue; }
+            const namen = AFMELDINGEN[String(group.genkgoId)]?.[d]?.invallers || [];
+            html += `<td style="font-size:0.7rem;line-height:1.2">${namen.map(esc).join('<br>')}</td>`;
+        }
+        html += '<td></td><td></td></tr>';
+    }
+
     html += '</tbody></table></div>';
+    if (heeftInvallers) {
+        html += '<p class="legenda">Invallers (app) hebben via de TAM-app een vrijgekomen plek overgenomen. '
+            + 'Tel ze mee in <em>Totaal (incl. invallers)</em>.</p>';
+    }
     if (heeftAfmeldingen) {
         html += '<p class="legenda">Afmeldingen komen uit Genkgo en worden elke dag om 10:00 opgehaald, '
             + 'de uiterste afmeldtijd. Ze tellen niet mee als afwezig. '

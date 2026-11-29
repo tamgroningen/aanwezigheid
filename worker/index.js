@@ -1,5 +1,6 @@
 import { haalIndeling, vindTrainingsronde, slug as slugify } from './genkgo.js';
 import { haalAlles, isTienUurInAmsterdam } from './afmeldingen.js';
+import { appRoute, metAppAfmeldingen, leesAppAfmeldingen, voegAppToe, exportApp } from './app.js';
 
 // Het adminwachtwoord komt uit een Cloudflare-secret, niet uit deze code: de
 // repo is openbaar. Zetten met:
@@ -159,7 +160,11 @@ async function draaiAfmeldingen(env, { schrijf, sporen: wilSporen }) {
   // dagelijkse run: de vergelijking met gisteren is precies wat de 24 uur
   // bewaakt, dus die moet één keer per dag gebeuren en niet vaker.
   if (schrijf) {
-    try { await werkNietGekomenBij(env, data, opgehaald.perGroep); } catch (e) { /* niet fataal */ }
+    try {
+      // Afmeldingen uit de app tellen mee voor de boetes (zie app.js).
+      const perGroep = voegAppToe(opgehaald.perGroep, await leesAppAfmeldingen(env));
+      await werkNietGekomenBij(env, data, perGroep);
+    } catch (e) { /* niet fataal */ }
   }
 
   const dagen = Object.values(opgehaald.perGroep).flatMap((d) => Object.values(d));
@@ -326,7 +331,7 @@ function archiefId(genkgo) {
 
 /** Archiveert en haalt daarna de vinkjes weg, zodat de nieuwe ronde schoon begint. */
 async function archiveerRonde(env, data, reden, wissen) {
-  const afm = JSON.parse(await env.AANWEZIGHEID.get('afmeldingen') || '{}');
+  const afm = await metAppAfmeldingen(env);
   const archief = bouwArchief(data, afm.perGroep || {}, reden);
   await env.AANWEZIGHEID.put(`archief:${archief.id}`, JSON.stringify(archief));
 
@@ -393,6 +398,10 @@ export default {
 
     const url = new URL(request.url);
     const path = url.pathname;
+
+    // Koppeling met de TAM-app, alleen met X-App-Sleutel (zie app.js).
+    const viaApp = await appRoute(request, env, path);
+    if (viaApp) return viaApp;
 
     const json = (obj, status = 200) => new Response(JSON.stringify(obj), {
       status, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
@@ -763,7 +772,7 @@ export default {
           // Wat is er van de lopende ronde nog niet ingevuld? Dat telt straks
           // nergens in mee, ook niet in het archief, dus daar wil je van weten
           // voordat je overstapt.
-          const afm2 = JSON.parse(await env.AANWEZIGHEID.get('afmeldingen') || '{}');
+          const afm2 = await metAppAfmeldingen(env);
           const perGroep2 = afm2.perGroep || {};
           const vandaag2 = new Intl.DateTimeFormat('en-CA', {
             timeZone: 'Europe/Amsterdam', year: 'numeric', month: '2-digit', day: '2-digit',
@@ -1042,7 +1051,7 @@ export default {
       const auth = validateCode(data, code, env.ADMIN_PASSWORD);
       if (!auth) return json({ error: 'Onjuiste code' }, 401);
 
-      const opslag = JSON.parse(await env.AANWEZIGHEID.get('afmeldingen') || '{}');
+      const opslag = await metAppAfmeldingen(env);
       if (auth.role === 'admin') return json({ ok: true, ...opslag });
 
       // een trainer krijgt alleen zijn eigen groepen te zien
@@ -1118,7 +1127,7 @@ export default {
 
       // Hoe vaak is iemand deze ronde al niet komen opdagen? Dat hoort in de
       // mail, want er hangt een boete aan de derde keer.
-      const afm = JSON.parse(await env.AANWEZIGHEID.get('afmeldingen') || '{}');
+      const afm = await metAppAfmeldingen(env);
       const boetevrij = JSON.parse(await env.AANWEZIGHEID.get('boetevrij') || 'null');
       const alles = nietGekomen(data, afm.perGroep || {}, boetevrij);
       const telling = {};
@@ -1192,6 +1201,8 @@ export default {
         data,
         afmeldingen: JSON.parse(await env.AANWEZIGHEID.get('afmeldingen') || '{}'),
         nietgekomen: JSON.parse(await env.AANWEZIGHEID.get('nietgekomen') || '{}'),
+        // Afmeldingen uit de app bestaan alleen hier, niet in Genkgo: altijd mee in de back-up.
+        app: await exportApp(env),
       });
     }
 
@@ -1302,6 +1313,8 @@ export default {
         const date = new Date().toISOString().slice(0, 10);
         await env.AANWEZIGHEID.put(`backup:${date}`, raw);
       }
+      const app = await exportApp(env);
+      if (app) await env.AANWEZIGHEID.put(`backup:${date}:app`, JSON.stringify(app));
       return;
     }
 

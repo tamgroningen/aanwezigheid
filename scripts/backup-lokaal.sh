@@ -37,6 +37,19 @@ haal() {
   npx --yes wrangler kv key get --remote --namespace-id $NS "$1" 2>/dev/null
 }
 
+# Afmeldingen uit de TAM-app staan in D1, niet in KV, en bestaan nergens anders (niet in Genkgo).
+# Bestaat de database nog niet of lukt het niet, dan `null`: de rest van de back-up mag daar niet op stuklopen.
+haal_app() {
+  local uit
+  uit=$(npx --yes wrangler d1 execute aanwezigheid --remote --json \
+        --command "SELECT * FROM afmeldingen; SELECT * FROM afmeldlog" 2>/dev/null) || uit=''
+  if [[ -n $uit ]] && print -r -- "$uit" | python3 -c "import json,sys; json.load(sys.stdin)" 2>/dev/null; then
+    print -rn -- "$uit"
+  else
+    print -n null
+  fi
+}
+
 TMP=$(mktemp)
 {
   print -n '{"gemaakt":"'$(date -u +%Y-%m-%dT%H:%M:%SZ)'","data":'
@@ -45,6 +58,8 @@ TMP=$(mktemp)
   haal afmeldingen
   print -n ',"nietgekomen":'
   haal nietgekomen
+  print -n ',"app":'
+  haal_app
   print -n '}'
 } > $TMP
 
