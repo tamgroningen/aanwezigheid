@@ -9,12 +9,9 @@ crons = ["0 3 * * SUN", "0 8,9 * * *"]
 binding = "AANWEZIGHEID"
 id = "e1a81333d90f4976b13fd7dd877a732d"
 
-# Afmeldingen uit de TAM-app (zie app.js). NOG NIET AANGEMAAKT: vóór de eerste uitrol
-#   npx wrangler d1 create aanwezigheid
-#   npx wrangler d1 migrations apply aanwezigheid --remote
-# en het id hieronder invullen. Met dit nep-id faalt een uitrol, en dat is de bedoeling.
+# Afmeldingen en overnames uit de TAM-app (zie app.js). Aangemaakt 30-11-2026.
 [[d1_databases]]
 binding = "DB"
 database_name = "aanwezigheid"
-database_id = "00000000-0000-0000-0000-000000000000"
+database_id = "413b2114-0933-4ac5-9c36-a6bf6ea0310e"
 migrations_dir = "migraties"
