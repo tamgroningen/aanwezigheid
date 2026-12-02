@@ -270,6 +270,21 @@ export function trainingenVan(data, afm, app, lid, nu) {
         };
       });
 
+      // Groepsgenoten (TAM-app, 02-12-2026): wie er in de groep zit en wie zich voor de volgende training heeft
+      // afgemeld, zodat de app hun foto's kan tonen. Alleen lidnummer en naam; geen aanwezigheid van anderen.
+      const volgende = trainingen.find((x) => x.datum >= nu.datum && x.status !== 'afgelast');
+      const afgemeldVolgende = new Set();
+      if (volgende) {
+        const d = volgende.datum;
+        for (const [id, n] of Object.entries(g.playerIds || {})) {
+          if ((vanApp[d] || []).some((r) => String(r.lid) === id) || ((genkgo[d] || {}).gekoppeld || []).includes(n)
+            || ((g.excused || {})[d] || []).includes(n)) afgemeldVolgende.add(Number(id));
+        }
+      }
+      const genoten = Object.entries(g.playerIds || {}).filter(([id]) => id !== lid)
+        .map(([id, n]) => ({ id: Number(id), naam: n, afgemeld: afgemeldVolgende.has(Number(id)) }))
+        .sort((a, b) => a.naam.localeCompare(b.naam));
+
       groepen.push({
         genkgoId: g.genkgoId,
         naam: g.name,
@@ -277,6 +292,7 @@ export function trainingenVan(data, afm, app, lid, nu) {
         trainer: t.name,
         baan: g.baan || null,
         trainingen,
+        genoten,
       });
     }
   }
